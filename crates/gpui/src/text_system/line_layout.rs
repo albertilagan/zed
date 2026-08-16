@@ -170,7 +170,15 @@ impl LineLayout {
                     last_candidate_x = x;
                 }
             } else {
-                if ch != ' ' && first_non_whitespace_ix.is_some() {
+                // Break before a non-word char only when the previous char is
+                // a space or another non-word char (CJK sequences). A non-word
+                // char directly after a word char is closing punctuation
+                // (`powerless."`, `word)`, `done!`) - breaking there orphans
+                // the punctuation at the start of the next line.
+                if ch != ' '
+                    && !LineWrapper::is_word_char(prev_ch)
+                    && first_non_whitespace_ix.is_some()
+                {
                     last_candidate_ix = Some(boundary);
                     last_candidate_x = x;
                 }
@@ -994,6 +1002,28 @@ mod tests {
     }
 
     #[test]
+    fn test_wrap_boundaries_keep_closing_punctuation_attached() {
+        // `aaa aaaa."` shaped at 8px cells, wrapped at 72px: the `"` is the
+        // overflow glyph. The old any-non-word-char rule put a boundary right
+        // before it, orphaning the quote on the next line; the break must
+        // fall back to the word boundary at glyph 4 instead.
+        let text = "aaa aaaa.\"";
+        let glyphs = (0..text.len())
+            .map(|i| glyph_at(i as f32 * 8., i))
+            .collect::<Vec<_>>();
+        let mut layout = make_layout(glyphs);
+        layout.width = px(80.);
+        let boundaries = layout.compute_wrap_boundaries(text, px(72.), None);
+        assert_eq!(
+            boundaries.as_slice(),
+            &[WrapBoundary {
+                run_ix: 0,
+                glyph_ix: 4
+            }]
+        );
+    }
+
+    #[test]
     fn test_force_width_latin_unchanged() {
         let cell_width = px(8.);
         let mut layout = make_layout(vec![glyph_at(0., 0), glyph_at(8., 1), glyph_at(16., 2)]);
@@ -1007,7 +1037,7 @@ mod tests {
     #[test]
     fn test_force_width_combining_marks_not_advanced() {
         let cell_width = px(8.);
-        // Simulates Thai "กี" — base consonant at x=0, combining vowel also at x=0
+        // Simulates Thai "กี" - base consonant at x=0, combining vowel also at x=0
         let mut layout = make_layout(vec![
             glyph_at(0., 0), // ก (base)
             glyph_at(0., 3), // ี (combining mark, same x)
@@ -1033,7 +1063,7 @@ mod tests {
     #[test]
     fn test_force_width_multiple_combining_marks() {
         let cell_width = px(8.);
-        // Simulates "ก้" — base + vowel + tone mark (two combining marks stacked)
+        // Simulates "ก้" - base + vowel + tone mark (two combining marks stacked)
         let mut layout = make_layout(vec![
             glyph_at(0., 0), // ก (base)
             glyph_at(0., 3), // vowel (combining)
@@ -1050,7 +1080,7 @@ mod tests {
     #[test]
     fn test_force_width_corrects_drifted_base_positions() {
         let cell_width = px(8.);
-        // Font metrics don't perfectly match cell grid — glyphs drift >1px from cell boundary
+        // Font metrics don't perfectly match cell grid - glyphs drift >1px from cell boundary
         let mut layout = make_layout(vec![
             glyph_at(0.5, 0),  // within 1px tolerance, kept as-is
             glyph_at(10.2, 1), // >1px off from 8.0, corrected

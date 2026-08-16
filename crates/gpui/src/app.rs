@@ -237,9 +237,9 @@ impl Application {
     /// Start the application for an embedder that drives the run loop itself.
     ///
     /// On ordinary platforms `Platform::run` blocks for the lifetime of the app, and the
-    /// app state is kept alive by [`Application::run`]'s stack frame. Embedded platforms —
+    /// app state is kept alive by [`Application::run`]'s stack frame. Embedded platforms -
     /// where the run loop belongs to someone else, e.g. GPUI compiled into a Wasm guest,
-    /// or a GPUI view hosted inside a foreign native application — implement
+    /// or a GPUI view hosted inside a foreign native application - implement
     /// `Platform::run` to invoke the launch callback and return immediately. This method
     /// supports that shape: it returns an [`ApplicationHandle`] that keeps the app alive
     /// and lets the embedder re-enter it whenever the external run loop yields control.
@@ -1748,7 +1748,7 @@ impl App {
         });
     }
 
-    /// Run `f` against the entity's *current* window — the most recently
+    /// Run `f` against the entity's *current* window - the most recently
     /// rendered window that referenced the entity, or its creation window if
     /// it has yet to be rendered. Returns `None` if the entity has no
     /// current window, or if that window has been closed, or if it is
@@ -2474,6 +2474,18 @@ impl App {
     pub fn remove_asset<A: Asset>(&mut self, source: &A::Source) {
         let asset_id = (TypeId::of::<A>(), hash(source));
         self.loading_assets.remove(&asset_id);
+    }
+
+    /// Returns the output of an asset load that has already completed,
+    /// without starting a load. `None` if the asset isn't cached or is still
+    /// loading.
+    pub fn peek_asset<A: Asset>(&self, source: &A::Source) -> Option<A::Output> {
+        let asset_id = (TypeId::of::<A>(), hash(source));
+        self.loading_assets
+            .get(&asset_id)?
+            .downcast_ref::<Shared<Task<A::Output>>>()?
+            .clone()
+            .now_or_never()
     }
 
     /// Asynchronously load an asset, if the asset hasn't finished loading this will return None.

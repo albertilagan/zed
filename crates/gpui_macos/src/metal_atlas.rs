@@ -26,6 +26,26 @@ impl MetalAtlas {
     pub(crate) fn metal_texture(&self, id: AtlasTextureId) -> metal::Texture {
         self.0.lock().texture(id).metal_texture.clone()
     }
+
+    /// (live texture count, total texture bytes) for SI_GPU_STATS.
+    pub(crate) fn texture_stats(&self) -> (usize, u64) {
+        let lock = self.0.lock();
+        let mut count = 0;
+        let mut bytes = 0;
+        for texture in lock
+            .monochrome_textures
+            .textures
+            .iter()
+            .chain(lock.polychrome_textures.textures.iter())
+            .flatten()
+        {
+            count += 1;
+            bytes += texture.metal_texture.width()
+                * texture.metal_texture.height()
+                * texture.bytes_per_pixel() as u64;
+        }
+        (count, bytes)
+    }
 }
 
 struct MetalAtlasState {
@@ -336,7 +356,7 @@ mod tests {
         // NOT return a stale tile referencing the deleted texture.
         let tile_a2 = insert_tile(&atlas, &key_a, small);
 
-        // The texture must actually exist — this would panic before the fix.
+        // The texture must actually exist - this would panic before the fix.
         let _texture = atlas.metal_texture(tile_a2.texture_id);
     }
 
